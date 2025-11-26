@@ -5,6 +5,7 @@ state of art del paper mostrato
 Lucio Arese
 visualizzazione figa
 presentazione 20/11/25 ore 12 pm  
+nei video i nodi sembrano offuscarsi per poi scomparire
 
 check midi vs chroma if it actually works so our methodology makes sense
 show why midi can't be used in most of the case, to open to our use case

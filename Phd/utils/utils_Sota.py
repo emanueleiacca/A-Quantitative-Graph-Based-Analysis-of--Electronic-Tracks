@@ -10,6 +10,7 @@ SR = 44100
 FRAME_LENGTH = 1024
 HOP_LENGTH = 512
 EPS = 1e-10
+CHROMA_THRESH = 0.3  # relative threshold within frame
 
 # MIDI → full-pitch chord sequence (paper method)
 
@@ -279,6 +280,73 @@ def interval_embedding_12d(G):
         return counts / norm
     return counts
 
+# Improved audio → chroma chord sequence (beat-sync + HPSS + top-K)
+
+CHROMA_REL_THRESH = 0.5   # relative to frame max
+CHROMA_MIN_ENERGY = 0.1   # absolute min energy to consider frame (0..1-ish)
+CHROMA_TOP_K      = 2     # max number of pitch classes per beat
+
+
+def chroma_chord_sequence_beat_harmonic(y, sr=SR,
+                                        rel_thresh=CHROMA_REL_THRESH,
+                                        min_energy=CHROMA_MIN_ENERGY,
+                                        top_k=CHROMA_TOP_K):
+    """
+    From audio -> HARMONIC beat-synchronous chroma -> sequence of chords (pitch classes 0..11).
+    Each chord is a tuple of up to 'top_k' strongest pitch classes per beat.
+    Consecutive duplicate chords are merged.
+    """
+    # 1) HPSS: keep only harmonic component
+    y_harm, y_perc = librosa.effects.hpss(y)
+
+    # 2) Frame-level chroma on harmonic signal
+    chroma = librosa.feature.chroma_cqt(y=y_harm, sr=sr)
+
+    # 3) Beat tracking + beat-synchronous aggregation
+    onset_env = librosa.onset.onset_strength(y=y_harm, sr=sr)
+    tempo, beats = librosa.beat.beat_track(onset_envelope=onset_env, sr=sr)
+
+    if beats.size == 0:
+        # fallback: use frame-level chroma directly
+        chroma_sync = chroma
+    else:
+        chroma_sync = librosa.util.sync(chroma, beats, aggregate=np.median)
+
+    T = chroma_sync.shape[1]
+
+    chords = []
+    prev_chord = None
+
+    for t in range(T):
+        frame = chroma_sync[:, t]
+        max_val = frame.max()
+
+        # Skip very low-energy beats (silence or noise)
+        if max_val < min_energy:
+            active = ()
+        else:
+            # Relative thresholding
+            mask = frame >= rel_thresh * max_val
+            idxs = np.where(mask)[0]
+
+            if idxs.size == 0:
+                active = ()
+            else:
+                # If too many active, keep only top_k by magnitude
+                if idxs.size > top_k:
+                    # sort indices by frame value descending, take top_k
+                    idxs_sorted = idxs[np.argsort(frame[idxs])[::-1][:top_k]]
+                    idxs = np.sort(idxs_sorted)
+
+                active = tuple(idxs.tolist())
+
+        # compress consecutive duplicates, discard empty
+        if active != prev_chord and len(active) > 0:
+            chords.append(active)
+            prev_chord = active
+
+    return chords
+
 # Convenience wrappers for “MIDI network” and “audio network”
 
 def compute_midi_network_metrics(midi_path):
@@ -303,6 +371,32 @@ def compute_midi_network_metrics(midi_path):
     # Intervals now come from full pitches, then mod 12
     metrics["interval_vec"] = interval_embedding_12d(G)
 
+    metrics["graph"] = G
+    return metrics
+
+def compute_audio_network_metrics(audio_path):
+    y, sr = librosa.load(audio_path, sr=SR, mono=True)
+
+    # NEW: use beat-synchronous harmonic chroma chord sequence
+    chords = chroma_chord_sequence_beat_harmonic(y, sr=sr)
+
+    G = build_chord_transition_graph(chords)
+
+    metrics = {}
+    metrics["n_nodes"] = G.number_of_nodes()
+    metrics["n_edges"] = G.number_of_edges()
+    metrics["density"] = nx.density(G)
+
+    r_real, r_null, rho = normalized_weighted_reciprocity(G)
+    metrics["r_real"] = r_real
+    metrics["r_null"] = r_null
+    metrics["rho_norm"] = rho
+
+    metrics["mean_entropy"] = mean_node_entropy(G)
+    metrics["eff_unweighted"] = global_efficiency_unweighted(G)
+    metrics["eff_weighted"] = global_efficiency_weighted(G)
+
+    metrics["interval_vec"] = interval_embedding_12d(G)
     metrics["graph"] = G
     return metrics
 
@@ -384,7 +478,7 @@ def plot_pitchclass_graph(G, title=""):
     plt.axis("off")
     plt.show()
 
-# General helper to compare one pair
+# General helper to compare one pair of MIDI & audio files
 
 def compare_midi_audio_pair(midi_path, audio_path, label="piece"):
     print(f"=== {label} ===")

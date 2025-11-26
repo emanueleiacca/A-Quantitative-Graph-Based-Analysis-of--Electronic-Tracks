@@ -200,3 +200,24 @@ def extract_features(
     assert trajectory.shape[1] == len(feature_names)
 
     return trajectory, feature_names
+
+from collections import defaultdict
+
+def build_state_graph(labels, remove_self_loops=True):
+    """
+    labels: array 1D con stato timbrico per ogni frame.
+    Ritorna: dict {(i,j): weight}, con peso = numero di transizioni i→j.
+    """
+    graph = defaultdict(int)
+    for a, b in zip(labels, labels[1:]):
+        if remove_self_loops and a == b:
+            continue  # come w_xx=0 nel paper
+        graph[(int(a), int(b))] += 1
+    return graph
+
+def graph_to_adjacency(graph):
+    adj = defaultdict(dict)
+    for (i, j), w in graph.items():
+        if w > 0:
+            adj[i][j] = w
+    return adj
