@@ -1,12 +1,17 @@
+import math
+import heapq
+import random
+from collections import defaultdict
+
 import numpy as np
 import pandas as pd
 import librosa
 import pretty_midi
 import networkx as nx
 import matplotlib.pyplot as plt
-from utils.utils_Sota_Midi import *
+import umap
 
-from collections import defaultdict
+from utils.utils_Sota import midi_chord_sequence_fullpitch
 
 def build_note_graph(chord_sequence):
     """
@@ -14,7 +19,7 @@ def build_note_graph(chord_sequence):
     - nodi = note MIDI
     - archi = transizioni tra eventi consecutivi
     - peso = numero di occorrenze
-    
+
     Ritorna un dict: graph[(i,j)] = weight
     """
     graph = defaultdict(int)
@@ -28,15 +33,14 @@ def build_note_graph(chord_sequence):
 
 def graph_to_adjacency(graph):
     """
-    Converte il dict {(i,j):w} in adjacency list:
-    adj[i][j] = w
+    (i,j)->w  --->  adj[i][j] = w
     """
     adj = defaultdict(dict)
-    for (i,j), w in graph.items():
-        adj[i][j] = w
+    for (i, j), w in graph.items():
+        if w > 0:
+            adj[i][j] = w
     return adj
 
-import math
 
 def node_entropy(adj):
     entropies = []
@@ -46,7 +50,7 @@ def node_entropy(adj):
         if S == 0:
             continue
         probs = [w/S for w in weights]
-        
+
         H = -sum(p * math.log(p + 1e-12) for p in probs)
         H /= math.log(len(weights))  # normalizzazione [0,1]
         entropies.append(H)
@@ -67,8 +71,6 @@ def weighted_reciprocity(graph):
     # no null model here yet (can add)
     return r
 
-
-import heapq
 
 def shortest_path(i, j, adj):
     """
@@ -117,8 +119,6 @@ def global_efficiency(adj, weighted=True):
     return total / count if count > 0 else 0
 
 
-import numpy as np
-
 def build_interval_embedding(graph):
     """
     v[i] = numero di volte che il salto di n semitoni appare (0..11)
@@ -136,68 +136,12 @@ def build_interval_embedding(graph):
 
     return v
 
-import umap
 
 def umap_project(embeddings):
     reducer = umap.UMAP(n_components=2)
     X = reducer.fit_transform(embeddings)
     return X
 
-
-# MIDI → pitch-class chord sequence
-
-def midi_chord_sequence_fullpitch(midi_path, time_tol=1e-3):
-    """
-    From MIDI -> sequence of chords in *full MIDI pitch* space (0..127).
-    Each chord is a tuple of pitches; consecutive duplicates merged.
-    Follows the construction in Di Marco et al. (per instrument/channel).
-    """
-    pm = pretty_midi.PrettyMIDI(midi_path)
-
-    chords_all = []
-
-    for inst in pm.instruments:
-        if inst.is_drum:
-            continue
-
-        # Collect notes for this instrument and sort by onset
-        notes = sorted(inst.notes, key=lambda n: n.start)
-        if not notes:
-            continue
-
-        time_slices = []
-        current_time = None
-        current_chord = []
-
-        for n in notes:
-            t = n.start
-            p = n.pitch
-            if current_time is None:
-                current_time = t
-                current_chord = [p]
-            elif abs(t - current_time) <= time_tol:
-                current_chord.append(p)
-            else:
-                # close previous slice (full pitches, no mod 12)
-                chord = tuple(sorted(set(current_chord)))
-                if len(chord) > 0:
-                    time_slices.append(chord)
-                current_time = t
-                current_chord = [p]
-
-        if current_chord:
-            chord = tuple(sorted(set(current_chord)))
-            if len(chord) > 0:
-                time_slices.append(chord)
-
-        # compress consecutive duplicates in this instrument
-        prev = None
-        for c in time_slices:
-            if c != prev:
-                chords_all.append(c)
-                prev = c
-
-    return chords_all
 
 def process_midi(midi_path):
     # 1. chord sequence
@@ -213,7 +157,7 @@ def process_midi(midi_path):
     H = node_entropy(adj)
     R = weighted_reciprocity(graph)
     E = global_efficiency(adj)
-    
+
     # 5. embedding intervalli
     v = build_interval_embedding(graph)
 
@@ -225,13 +169,6 @@ def process_midi(midi_path):
         "efficiency": E,
         "interval_embedding": v
     }
-
-import pretty_midi
-import random
-from collections import defaultdict
-import networkx as nx
-import matplotlib.pyplot as plt
-import numpy as np
 
 # ---------- 1. NETWORK CONSTRUCTION (come nel paper) ----------
 
@@ -279,16 +216,6 @@ def build_note_graph_from_midi(midi_path):
 
     return graph
 
-
-def graph_to_adjacency(graph):
-    """
-    (i,j)->w  --->  adj[i][j] = w
-    """
-    adj = defaultdict(dict)
-    for (i, j), w in graph.items():
-        if w > 0:
-            adj[i][j] = w
-    return adj
 
 # ---------- 2. NULL MODEL 1: rewiring, preserva OUT-DEGREE ----------
 
@@ -390,9 +317,6 @@ def visualize_graph(adj, title="Graph", pos=None):
     plt.show()
 
     return G, pos
-
-import math
-import heapq
 
 # ---------- METRICHE DI BASE ----------
 

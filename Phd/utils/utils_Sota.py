@@ -14,50 +14,6 @@ CHROMA_THRESH = 0.3  # relative threshold within frame
 
 # MIDI → full-pitch chord sequence (paper method)
 
-def midi_chord_sequence_fullpitch(midi_path):
-    """
-    From MIDI -> sequence of chords in *full MIDI pitch* space (0..127).
-    - Each chord = all pitches starting at the same time (exact start times).
-    - Chords are ordered by time.
-    - Consecutive duplicate chords are merged.
-    This matches the construction in Di Marco et al.
-    """
-    pm = pretty_midi.PrettyMIDI(midi_path)
-
-    # Map start_time -> list of pitches across all non-drum instruments
-    time_to_pitches = {}
-
-    for inst in pm.instruments:
-        if inst.is_drum:
-            continue
-        for note in inst.notes:
-            t = note.start
-            if t not in time_to_pitches:
-                time_to_pitches[t] = []
-            time_to_pitches[t].append(note.pitch)
-
-    if not time_to_pitches:
-        return []
-
-    # Build ordered chord list
-    chords = []
-    for t in sorted(time_to_pitches.keys()):
-        chord = tuple(sorted(set(time_to_pitches[t])))
-        if len(chord) > 0:
-            chords.append(chord)
-
-    # Compress consecutive duplicates
-    final = []
-    prev = None
-    for c in chords:
-        if c != prev:
-            final.append(c)
-            prev = c
-
-    return final
-
-# MIDI → pitch-class chord sequence
-
 def midi_chord_sequence_fullpitch(midi_path, time_tol=1e-3):
     """
     From MIDI -> sequence of chords in *full MIDI pitch* space (0..127).
@@ -515,7 +471,7 @@ def compare_midi_audio_pair(midi_path, audio_path, label="piece"):
     )
 
     print("Cosine similarity of interval profiles:", cosine_sim)
-    display(df)
+    print(df.to_string())
 
     # plots
     plot_interval_profiles(iv_midi, iv_audio, title=f"Interval profile – {label}")
