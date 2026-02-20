@@ -1,0 +1,26 @@
+# Core scientific
+numpy>=1.26
+pandas>=2.2
+scipy>=1.13
+
+# Audio processing
+librosa>=0.11
+soundfile>=0.13
+noisereduce>=3.0
+pretty-midi>=0.2.11
+
+# Graph analysis
+networkx>=3.3
+
+# Machine learning
+scikit-learn>=1.5
+
+# Visualization
+matplotlib>=3.8
+
+# Dimensionality reduction
+umap-learn>=0.5.5
+
+# Jupyter
+jupyter>=1.0
+ipykernel>=6.29
