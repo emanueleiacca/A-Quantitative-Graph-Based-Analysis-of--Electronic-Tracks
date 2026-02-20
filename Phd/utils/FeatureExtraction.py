@@ -1,5 +1,6 @@
 import librosa
 import numpy as np
+from collections import defaultdict
 
 def _safe_normalize(vec, axis=0, eps=1e-10):
     denom = np.sum(vec, axis=axis, keepdims=True)
@@ -200,8 +201,6 @@ def extract_features(
     assert trajectory.shape[1] == len(feature_names)
 
     return trajectory, feature_names
-
-from collections import defaultdict
 
 def build_state_graph(labels, remove_self_loops=True):
     """

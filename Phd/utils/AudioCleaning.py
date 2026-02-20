@@ -2,9 +2,6 @@ import librosa
 import soundfile as sf
 import numpy as np
 from scipy.signal import butter, filtfilt
-import noisereduce as nr
-from pathlib import Path
-from tqdm import tqdm
 
 # --------------------
 # 1) Band-pass filter
